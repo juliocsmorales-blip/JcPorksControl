@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#10b981">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>PorciControl Pro - Gestión Sanitaria</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        /* Estilos optimizados para móvil (PWA) */
+        body { 
+            background-color: #f1f5f9; 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        /* Ocultar scrollbar pero mantener funcionalidad */
+        ::-webkit-scrollbar { display: none; }
+        
+        .safe-area-inset { padding-bottom: env(safe-area-inset-bottom); }
+        
+        .pig-card-active { 
+            @apply border-emerald-500 bg-emerald-50 ring-2 ring-emerald-200; 
+        }
+
+        .tab-active { 
+            @apply border-emerald-500 text-emerald-700 font-bold bg-white; 
+            border-bottom-width: 4px;
+        }
+
+        input[type="checkbox"] { 
+            width: 1.5rem; 
+            height: 1.5rem; 
+            accent-color: #10b981; 
+        }
+
+        /* Animación para retrasos */
+        .late-alert {
+            animation: pulse-red 2s infinite;
+        }
+        @keyframes pulse-red {
+            0% { color: #ef4444; }
+            50% { color: #b91c1c; }
+            100% { color: #ef4444; }
+        }
+    </style>
+</head>
+<body class="text-slate-800 pb-20 md:pb-0">
+
+    <div class="flex flex-col md:flex-row min-h-screen">
+        
+        <!-- Sidebar / Lista de Cerdos -->
+        <aside class="w-full md:w-80 bg-white border-r border-slate-200 flex flex-col h-auto md:h-screen sticky top-0 z-20">
+            <div class="p-4 border-b flex items-center justify-between bg-white">
+                <h2 class="text-xl font-black text-slate-900 flex items-center gap-2">
+                    <span class="text-2xl">🐷</span> PorciControl
+                </h2>
+                <button onclick="addNewPig()" class="bg-emerald-600 active:scale-95 text-white p-2 rounded-full shadow-lg transition-transform">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                    </svg>
+                </button>
+            </div>
+
+            <div id="pig-list" class="flex-1 overflow-y-auto p-4 space-y-3">
+                <!-- Los cerdos aparecerán aquí -->
+            </div>
+        </aside>
+
+        <!-- Contenido Principal -->
+        <main class="flex-1 p-4 md:p-8 relative">
+            <div id="no-pig-selected" class="hidden flex flex-col items-center justify-center py-20 text-slate-400">
+                <div class="bg-slate-200 p-6 rounded-full mb-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                    </svg>
+                </div>
+                <p class="font-medium text-center px-6">No hay cerdos registrados.<br>Toca el botón "+" para empezar.</p>
+            </div>
+
+            <div id="app-content" class="max-w-4xl mx-auto">
+                <!-- Header Perfil -->
+                <header class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 md:p-6 mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                    <div class="flex items-center gap-4">
+                        <div class="bg-emerald-100 text-3xl p-3 rounded-2xl">🐽</div>
+                        <div>
+                            <h1 class="text-2xl font-black text-slate-900" id="header-pig-name">--</h1>
+                            <p class="text-sm text-slate-500" id="header-pig-breed">--</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 bg-emerald-50 px-4 py-2 rounded-xl border border-emerald-100 w-full md:w-auto">
+                        <div class="flex-1 md:flex-none">
+                            <p class="text-[10px] font-bold text-emerald-600 uppercase">Salud General</p>
+                            <p class="text-2xl font-black text-emerald-700" id="header-percentage">0%</p>
+                        </div>
+                        <div class="h-12 w-12">
+                            <canvas id="miniChart"></canvas>
+                        </div>
+                    </div>
+                </header>
+
+                <!-- Cuerpo -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <!-- Configuración rápida -->
+                    <div class="lg:col-span-4 space-y-4">
+                        <details class="bg-white rounded-xl border border-slate-200 overflow-hidden group shadow-sm" open>
+                            <summary class="p-4 font-bold text-slate-700 cursor-pointer list-none flex justify-between items-center">
+                                Datos del Animal
+                                <span class="group-open:rotate-180 transition-transform">▼</span>
+                            </summary>
+                            <div class="p-4 border-t space-y-3">
+                                <input type="text" id="edit-name" class="w-full p-2 border rounded-lg text-sm" placeholder="Nombre/Arete" oninput="updateCurrentPig()">
+                                <input type="text" id="edit-breed" class="w-full p-2 border rounded-lg text-sm" placeholder="Raza" oninput="updateCurrentPig()">
+                                <input type="date" id="edit-dob" class="w-full p-2 border rounded-lg text-sm" onchange="updateCurrentPig()">
+                                <select id="edit-purpose" class="w-full p-2 border rounded-lg text-sm bg-white" onchange="updateCurrentPig()">
+                                    <option value="Engorde">Propósito: Engorde</option>
+                                    <option value="Cría">Propósito: Cría</option>
+                                    <option value="Madre">Propósito: Madre</option>
+                                </select>
+                                <button onclick="deleteCurrentPig()" class="w-full py-2 text-xs text-rose-500 font-bold hover:bg-rose-50 rounded-lg transition-colors">Eliminar Registro</button>
+                            </div>
+                        </details>
+                    </div>
+
+                    <!-- Controles de Vacunación -->
+                    <div class="lg:col-span-8">
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                            <div class="flex border-b bg-slate-50">
+                                <button onclick="switchTab('tab-v')" id="btn-tab-v" class="flex-1 py-3 text-sm font-bold tab-active">💉 Vacunas</button>
+                                <button onclick="switchTab('tab-t')" id="btn-tab-t" class="flex-1 py-3 text-sm font-bold text-slate-500 border-b-4 border-transparent">💊 Tratamientos</button>
+                            </div>
+
+                            <div class="p-0 md:p-4">
+                                <div id="tab-v" class="p-2">
+                                    <div id="vaccine-list" class="space-y-2">
+                                        <!-- Items de vacuna adaptados para móvil -->
+                                    </div>
+                                </div>
+                                <div id="tab-t" class="hidden p-4 space-y-3">
+                                    <div id="treatments-list" class="grid grid-cols-1 gap-3"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Barra de Navegación Móvil (Simulación de App) -->
+    <div class="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-6 py-3 flex justify-around items-center z-30 safe-area-inset">
+        <button onclick="window.scrollTo({top: 0, behavior: 'smooth'})" class="flex flex-col items-center gap-1 text-emerald-600">
+            <span class="text-xl">🏠</span>
+            <span class="text-[10px] font-bold">Inicio</span>
+        </button>
+        <button onclick="addNewPig()" class="bg-emerald-600 text-white p-3 rounded-full -mt-10 shadow-xl border-4 border-white">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+            </svg>
+        </button>
+        <button onclick="alert('Datos guardados en este dispositivo')" class="flex flex-col items-center gap-1 text-slate-400">
+            <span class="text-xl">💾</span>
+            <span class="text-[10px] font-bold">Backup</span>
+        </button>
+    </div>
+
+    <script>
+        // Configuración Maestra
+        const MASTER_MILESTONES = {
+            vaccines: [
+                { id: 1, days: 3, name: "Hierro Dextrano", disease: "Anemia", applyTo: ['Engorde', 'Cría', 'Madre'] },
+                { id: 2, days: 21, name: "Micoplasma (1ra)", disease: "Neumonía", applyTo: ['Engorde', 'Cría', 'Madre'] },
+                { id: 3, days: 35, name: "Micoplasma (Ref)", disease: "Neumonía", applyTo: ['Engorde', 'Cría', 'Madre'] },
+                { id: 4, days: 60, name: "Peste Porcina", disease: "Cólera", applyTo: ['Engorde', 'Cría', 'Madre'] },
+                { id: 5, days: 150, name: "Parvo + Lepto", disease: "Falla Repro", applyTo: ['Cría', 'Madre'] },
+                { id: 6, days: 180, name: "Refuerzo Repro", disease: "Pre-servicio", applyTo: ['Cría', 'Madre'] }
+            ],
+            treatments: [
+                { days: 25, type: "⚡ Vitaminas", name: "Complejo B + ADE", applyTo: ['Engorde', 'Cría', 'Madre'] },
+                { days: 42, type: "🪱 Desparasitante", name: "Ivermectina 1%", applyTo: ['Engorde', 'Cría', 'Madre'] },
+                { days: 90, type: "⚡ Crecimiento", name: "Modificador Orgánico", applyTo: ['Engorde'] }
+            ]
+        };
+
+        let state = {
+            pigs: JSON.parse(localStorage.getItem('porcine_pwa_data')) || [
+                { id: 1, name: "Cerdita 01", breed: "Landrace", dob: new Date().toISOString().split('T')[0], purpose: "Cría", statusMap: {} }
+            ],
+            currentPigId: 1
+        };
+
+        let miniChart = null;
+
+        function init() {
+            if (state.pigs.length > 0 && !state.currentPigId) {
+                state.currentPigId = state.pigs[0].id;
+            }
+            initMiniChart();
+            renderAll();
+        }
+
+        function save() {
+            localStorage.setItem('porcine_pwa_data', JSON.stringify(state.pigs));
+        }
+
+        function renderAll() {
+            renderPigList();
+            renderCurrentPig();
+        }
+
+        function addNewPig() {
+            const id = Date.now();
+            const newPig = {
+                id: id,
+                name: "Nuevo Cerdo",
+                breed: "Meztizo",
+                dob: new Date().toISOString().split('T')[0],
+                purpose: "Engorde",
+                statusMap: {}
+            };
+            state.pigs.unshift(newPig);
+            state.currentPigId = id;
+            save();
+            renderAll();
+        }
+
+        function selectPig(id) {
+            state.currentPigId = id;
+            renderAll();
+        }
+
+        function updateCurrentPig() {
+            const pig = state.pigs.find(p => p.id === state.currentPigId);
+            if (!pig) return;
+            pig.name = document.getElementById('edit-name').value;
+            pig.breed = document.getElementById('edit-breed').value;
+            pig.dob = document.getElementById('edit-dob').value;
+            pig.purpose = document.getElementById('edit-purpose').value;
+            save();
+            renderPigList();
+            updateHeader(pig);
+            renderMedicine(pig);
+        }
+
+        function deleteCurrentPig() {
+            if (confirm('¿Eliminar definitivamente este cerdo?')) {
+                state.pigs = state.pigs.filter(p => p.id !== state.currentPigId);
+                state.currentPigId = state.pigs.length > 0 ? state.pigs[0].id : null;
+                save();
+                renderAll();
+            }
+        }
+
+        function toggleStatus(vId) {
+            const pig = state.pigs.find(p => p.id === state.currentPigId);
+            pig.statusMap[vId] = !pig.statusMap[vId];
+            save();
+            renderCurrentPig();
+        }
+
+        function renderPigList() {
+            const list = document.getElementById('pig-list');
+            list.innerHTML = '';
+            state.pigs.forEach(p => {
+                const isActive = p.id === state.currentPigId;
+                const div = document.createElement('div');
+                div.onclick = () => selectPig(p.id);
+                div.className = `p-3 rounded-xl border flex justify-between items-center transition-all ${isActive ? 'pig-card-active' : 'bg-white'}`;
+                
+                const vNeeded = MASTER_MILESTONES.vaccines.filter(v => v.applyTo.includes(p.purpose));
+                const vDone = vNeeded.filter(v => p.statusMap[v.id]).length;
+                const pct = vNeeded.length > 0 ? Math.round((vDone / vNeeded.length) * 100) : 0;
+
+                div.innerHTML = `
+                    <div class="overflow-hidden">
+                        <p class="font-bold text-slate-800 truncate">${p.name || 'S/N'}</p>
+                        <p class="text-[10px] text-slate-500 uppercase">${p.purpose}</p>
+                    </div>
+                    <div class="text-[10px] font-black bg-slate-100 px-2 py-1 rounded-lg ${pct === 100 ? 'text-emerald-600 bg-emerald-100' : ''}">${pct}%</div>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        function renderCurrentPig() {
+            const pig = state.pigs.find(p => p.id === state.currentPigId);
+            const content = document.getElementById('app-content');
+            const placeholder = document.getElementById('no-pig-selected');
+
+            if (!pig) {
+                content.classList.add('hidden');
+                placeholder.classList.remove('hidden');
+                return;
+            }
+
+            content.classList.remove('hidden');
+            placeholder.classList.add('hidden');
+
+            document.getElementById('edit-name').value = pig.name;
+            document.getElementById('edit-breed').value = pig.breed;
+            document.getElementById('edit-dob').value = pig.dob;
+            document.getElementById('edit-purpose').value = pig.purpose;
+
+            updateHeader(pig);
+            renderMedicine(pig);
+        }
+
+        function updateHeader(pig) {
+            document.getElementById('header-pig-name').textContent = pig.name;
+            document.getElementById('header-pig-breed').textContent = `${pig.breed} · ${pig.purpose}`;
+        }
+
+        function renderMedicine(pig) {
+            const birth = new Date(pig.dob);
+            const today = new Date();
+            
+            // Vacunas
+            const vNeeded = MASTER_MILESTONES.vaccines.filter(v => v.applyTo.includes(pig.purpose));
+            const vList = document.getElementById('vaccine-list');
+            vList.innerHTML = '';
+
+            vNeeded.forEach(v => {
+                const target = new Date(birth);
+                target.setDate(birth.getDate() + v.days);
+                const isDone = pig.statusMap[v.id];
+                const isLate = target < today && !isDone;
+
+                const item = document.createElement('div');
+                item.className = `p-4 rounded-xl border flex items-center gap-4 transition-colors ${isDone ? 'bg-emerald-50 border-emerald-100' : 'bg-white border-slate-200'}`;
+                item.innerHTML = `
+                    <input type="checkbox" ${isDone ? 'checked' : ''} onchange="toggleStatus(${v.id})">
+                    <div class="flex-1">
+                        <div class="flex justify-between items-start">
+                            <h4 class="font-bold text-sm ${isDone ? 'text-emerald-700' : 'text-slate-800'}">${v.name}</h4>
+                            <span class="text-[10px] font-bold ${isLate ? 'late-alert' : 'text-slate-400'} uppercase">${formatDate(target)}</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500">${v.disease} · ${v.days} días</p>
+                    </div>
+                `;
+                vList.appendChild(item);
+            });
+
+            // Tratamientos
+            const tNeeded = MASTER_MILESTONES.treatments.filter(t => t.applyTo.includes(pig.purpose));
+            const tList = document.getElementById('treatments-list');
+            tList.innerHTML = '';
+
+            tNeeded.forEach(t => {
+                const target = new Date(birth);
+                target.setDate(birth.getDate() + t.days);
+                const item = document.createElement('div');
+                item.className = "p-3 bg-white border border-slate-200 rounded-xl flex items-center gap-3";
+                item.innerHTML = `
+                    <div class="text-xl">${t.type.split(' ')[0]}</div>
+                    <div>
+                        <p class="text-[10px] font-bold text-emerald-600">${formatDate(target)}</p>
+                        <p class="text-sm font-bold text-slate-800">${t.name}</p>
+                    </div>
+                `;
+                tList.appendChild(item);
+            });
+
+            // Actualizar Estadísticas
+            const vDone = vNeeded.filter(v => pig.statusMap[v.id]).length;
+            const pct = vNeeded.length > 0 ? Math.round((vDone / vNeeded.length) * 100) : 0;
+            document.getElementById('header-percentage').textContent = pct + '%';
+            if (miniChart) {
+                miniChart.data.datasets[0].data = [vDone, vNeeded.length - vDone];
+                miniChart.update();
+            }
+        }
+
+        function formatDate(d) {
+            return d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        }
+
+        function initMiniChart() {
+            const ctx = document.getElementById('miniChart').getContext('2d');
+            miniChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: { datasets: [{ data: [0, 100], backgroundColor: ['#10b981', '#f1f5f9'], borderWidth: 0, cutout: '75%' }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+            });
+        }
+
+        function switchTab(id) {
+            document.getElementById('tab-v').classList.toggle('hidden', id !== 'tab-v');
+            document.getElementById('tab-t').classList.toggle('hidden', id !== 'tab-t');
+            
+            document.getElementById('btn-tab-v').className = id === 'tab-v' ? 'flex-1 py-3 text-sm font-bold tab-active' : 'flex-1 py-3 text-sm font-bold text-slate-500 border-b-4 border-transparent';
+            document.getElementById('btn-tab-t').className = id === 'tab-t' ? 'flex-1 py-3 text-sm font-bold tab-active' : 'flex-1 py-3 text-sm font-bold text-slate-500 border-b-4 border-transparent';
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
